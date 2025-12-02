@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ADK Architecture Demo</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React and ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #f8f9fa; 
+            font-family: 'Roboto', sans-serif;
+            color: #202124;
+        }
+        
+        h1, h2, h3, button, select {
+            font-family: 'Google Sans', 'Roboto', sans-serif;
+        }
+        
+        .google-bg {
+            background-image: radial-gradient(#e8eaed 2px, transparent 2px);
+            background-size: 32px 32px;
+        }
+        
+        .node-card {
+            transition: box-shadow 0.3s ease, border-color 0.3s ease, opacity 0.3s ease, background-color 0.3s ease;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(8px);
+            box-shadow: 0 2px 6px rgba(60, 64, 67, 0.15), 0 1px 2px rgba(60, 64, 67, 0.3);
+            border: 1px solid white;
+            transform: translate(-50%, -50%);
+        }
+        
+        .node-card.active {
+            z-index: 30;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.12); 
+            border-color: currentColor;
+            background: #ffffff;
+        }
+
+        .node-card.inactive {
+            opacity: 0;
+            pointer-events: none;
+            transform: translate(-50%, -50%) scale(0.9);
+        }
+
+        .packet-glow {
+            box-shadow: 0 0 15px 2px currentColor;
+            filter: brightness(1.2);
+        }
+
+        /* Code Block Styling */
+        .code-block {
+            font-family: 'Roboto Mono', monospace;
+            background-color: #282c34;
+            color: #abb2bf;
+            border-radius: 6px;
+            padding: 12px;
+            font-size: 12px;
+            line-height: 1.5;
+            overflow-x: auto;
+        }
+        
+        .keyword { color: #c678dd; } 
+        .function { color: #61afef; } 
+        .string { color: #98c379; } 
+        .comment { color: #5c6370; font-style: italic; } 
+        .class { color: #e5c07b; } 
+
+        .logs-scroll::-webkit-scrollbar { width: 6px; }
+        .logs-scroll::-webkit-scrollbar-track { background: transparent; }
+        .logs-scroll::-webkit-scrollbar-thumb { background: #dadce0; border-radius: 3px; }
+        .logs-scroll::-webkit-scrollbar-thumb:hover { background: #bdc1c6; }
+
+        /* Google Colors */
+        .text-google-blue { color: #4285F4; }
+        .bg-google-blue { background-color: #4285F4; }
+        .border-google-blue { border-color: #4285F4; }
+        
+        .text-google-red { color: #DB4437; }
+        .bg-google-red { background-color: #DB4437; }
+        
+        .text-google-green { color: #0F9D58; }
+        .bg-google-green { background-color: #0F9D58; }
+        
+        .text-google-yellow { color: #F4B400; }
+        .bg-google-yellow { background-color: #F4B400; }
+        
+        .text-purple { color: #A142F4; }
+        .bg-purple { background-color: #A142F4; }
+        .border-purple { border-color: #A142F4; }
+
+        .text-pink { color: #F439A0; }
+        .bg-pink { background-color: #F439A0; }
+        .border-pink { border-color: #F439A0; }
+        
+        .text-teal { color: #009688; }
+        .bg-teal { background-color: #009688; }
+        .border-teal { border-color: #009688; }
+        
+        .text-indigo { color: #3F51B5; }
+        .bg-indigo { background-color: #3F51B5; }
+        .border-indigo { border-color: #3F51B5; }
+
+        .chat-bubble {
+            box-shadow: 0 1px 2px rgba(60,64,67,0.3), 0 1px 3px 1px rgba(60,64,67,0.15);
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useLayoutEffect, useMemo } = React;
+        
+        // --- ICONS ---
+        const Icon = ({ children, size, className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>{children}</svg>
+        );
+        const User = (p) => <Icon {...p}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></Icon>;
+        const BrainCircuit = (p) => <Icon {...p}><path d="M12 5a3 3 0 0 0-3 3v2"/><path d="M12 19v-2"/><path d="M12 17a3 3 0 0 0 3 3h2a3 3 0 0 0 3-3V8a3 3 0 0 0-3-3h-2a3 3 0 0 0-3 3v2"/><path d="M12 10V8"/><path d="M9 14h6"/><path d="M15 14v5"/><path d="M9 14v5"/><path d="M15 19h2"/><path d="M9 19h2"/></Icon>;
+        const Bot = (p) => <Icon {...p}><rect width="18" height="12" x="3" y="10" rx="2"/><circle cx="12" cy="16" r="2"/><path d="M12 8V4"/><path d="M8 4h8"/></Icon>;
+        const ClipboardList = (p) => <Icon {...p}><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></Icon>;
+        const Database = (p) => <Icon {...p}><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12h18"/><path d="M3 19h18"/></Icon>;
+        const Search = (p) => <Icon {...p}><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></Icon>;
+        const Activity = (p) => <Icon {...p}><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></Icon>;
+        const TerminalIcon = (p) => <Icon {...p}><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></Icon>;
+        const Save = (p) => <Icon {...p}><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></Icon>;
+        const Eye = (p) => <Icon {...p}><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></Icon>;
+        const Layers = (p) => <Icon {...p}><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></Icon>;
+        const CreditCard = (p) => <Icon {...p}><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></Icon>;
+        const Briefcase = (p) => <Icon {...p}><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></Icon>;
+        const ChevronDown = (p) => <Icon {...p}><path d="m6 9 6 6 6-6"/></Icon>;
+        const AlertCircle = (p) => <Icon {...p}><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></Icon>;
+        const Sparkles = (p) => <Icon {...p}><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></Icon>;
+        const Cloud = (p) => <Icon {...p}><path d="M17.5 19c0-1.7-1.3-3-3-3h-1.1c-.1-1.6-.9-3-2.4-4-.3-2 1.3-3.7 3.5-3.5 2 .2 3.5 1.8 3.5 3.5h1c1.7 0 3 1.3 3 3s-1.3 3-3 3h-1.5z"/><path d="M6 19c-2.2 0-4-1.8-4-4s1.8-4 4-4h1v-1c0-2.8 2.2-5 5-5s5 2.2 5 5v1h1c2.2 0 4 1.8 4 4"/></Icon>;
+        const CodeIcon = (p) => <Icon {...p}><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></Icon>;
+        const ExternalLink = (p) => <Icon {...p}><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/></Icon>;
+        const Info = (p) => <Icon {...p}><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="16" y2="12"/><line x1="12" x2="12.01" y1="8" y2="8"/></Icon>;
+
+
+        // --- FLOW DEFINITIONS ---
+        const FLOWS = {
+            DIRECT: {
+                id: 'DIRECT', name: 'Save Name (Direct)', color: '#F4B400',
+                description: 'The Root Agent saves user context directly to Session State without delegating.',
+                nodes: ['USER', 'ROOT', 'STATE'],
+                steps: [
+                    { from: 'USER', to: 'ROOT', msg: "My name is Alice." },
+                    { from: 'ROOT', to: 'STATE', msg: "Writing: {'user': 'Alice'}" },
+                    { from: 'STATE', to: 'ROOT', msg: "Saved" },
+                    { from: 'ROOT', to: 'USER', msg: "Nice to meet you, Alice!" }
+                ],
+                codeTitle: "Direct State Access",
+                code: `<span class="keyword">from</span> google.adk <span class="keyword">import</span> Agent
+<span class="keyword">from</span> google.adk.tools <span class="keyword">import</span> ToolContext
+
+<span class="comment"># Tool to save user preference directly</span>
+<span class="keyword">def</span> <span class="function">save_name</span>(name: <span class="class">str</span>, context: <span class="class">ToolContext</span>):
+    context.state[<span class="string">'user'</span>] = name
+    <span class="keyword">return</span> <span class="string">f"Saved name: {name}"</span>
+
+root_agent = <span class="class">Agent</span>(
+    name=<span class="string">"Root"</span>,
+    tools=[save_name] <span class="comment"># Attached directly</span>
+)`,
+                links: [
+                    { label: "ADK Session State Guide", url: "https://github.com/google/adk" },
+                    { label: "ToolContext API Reference", url: "#" }
+                ]
+            },
+            PLANNING: {
+                id: 'PLANNING', name: 'Plan Room (Delegation)', color: '#0F9D58',
+                description: 'Root Agent delegates a specific task to the Room Planner specialist.',
+                nodes: ['USER', 'ROOT', 'ROOM', 'STATE'],
+                steps: [
+                    { from: 'USER', to: 'ROOT', msg: "My room is 3x4m" },
+                    { from: 'ROOT', to: 'ROOM', msg: "Delegating: Room Planner" },
+                    { from: 'ROOM', to: 'STATE', msg: "Writing: {'dims': '3x4'}" },
+                    { from: 'STATE', to: 'ROOM', msg: "Saved: OK" },
+                    { from: 'ROOM', to: 'ROOT', msg: "Task Complete" },
+                    { from: 'ROOT', to: 'USER', msg: "Got it! Needs 2 gallons." }
+                ],
+                codeTitle: "Agent Delegation",
+                code: `
+<span class="keyword">from</span> google.adk.tools <span class="keyword">import</span> AgentTool
+
+<span class="comment"># Wrap sub-agent as a tool</span>
+planner_tool = <span class="class">AgentTool</span>(room_planner_agent)
+
+root_agent = <span class="class">Agent</span>(
+    name=<span class="string">"Root"</span>,
+    <span class="comment"># Root can now "call" the planner</span>
+    tools=[planner_tool]
+)`,
+                links: [
+                    { label: "Multi-Agent Patterns", url: "https://github.com/google/adk" },
+                    { label: "AgentTool Documentation", url: "#" }
+                ]
+            },
+            SEARCH: {
+                id: 'SEARCH', name: 'Search Paint (RAG)', color: '#DB4437',
+                description: 'Root Agent uses a Search tool to retrieve external data (RAG).',
+                nodes: ['USER', 'ROOT', 'SEARCH', 'VERTEX'],
+                steps: [
+                    { from: 'USER', to: 'ROOT', msg: "Price of EcoGreens?" },
+                    { from: 'ROOT', to: 'SEARCH', msg: "Delegating: Paint Search" },
+                    { from: 'SEARCH', to: 'VERTEX', msg: "RAG Query: 'EcoGreens'" },
+                    { from: 'VERTEX', to: 'SEARCH', msg: "Retrieved: '$45/gal'" },
+                    { from: 'SEARCH', to: 'ROOT', msg: "Result: $45" },
+                    { from: 'ROOT', to: 'USER', msg: "It costs $45/gallon." }
+                ],
+                codeTitle: "Vertex AI Search Tool",
+                code: `<span class="keyword">from</span> google.adk.tools <span class="keyword">import</span> VertexAISearchTool
+
+<span class="comment"># Connect to Data Store</span>
+search_tool = <span class="class">VertexAISearchTool</span>(
+    project_id=<span class="string">"my-project"</span>,
+    data_store_id=<span class="string">"cymbal-paint"</span>
+)
+
+search_agent = <span class="class">Agent</span>(
+    name=<span class="string">"SearchSpecialist"</span>,
+    tools=[search_tool]
+)`,
+                links: [
+                    { label: "Vertex AI Search Guide", url: "#" },
+                    { label: "RAG with ADK", url: "#" }
+                ]
+            },
+            BILLING: {
+                id: 'BILLING', name: 'Agent Handover (True)', color: '#A142F4',
+                description: 'Root Agent transfers the entire session to the Billing Agent.',
+                nodes: ['USER', 'ROOT', 'BILLING', 'STATE'],
+                steps: [
+                    { from: 'USER', to: 'ROOT', msg: "I have a billing question." },
+                    { from: 'ROOT', to: 'BILLING', msg: "Handover: Transferring Session" },
+                    { from: 'BILLING', to: 'STATE', msg: "Reading: {'user': 'Alice'}" },
+                    { from: 'STATE', to: 'BILLING', msg: "User Found" },
+                    { from: 'BILLING', to: 'USER', msg: "Hi Alice! Billing Agent here." }, 
+                    { from: 'USER', to: 'BILLING', msg: "Is my last payment cleared?" }, 
+                    { from: 'BILLING', to: 'USER', msg: "Yes, it cleared yesterday." }
+                ],
+                codeTitle: "Session Handover",
+                code: `<span class="comment"># Handover is a special routing response</span>
+<span class="keyword">def</span> <span class="function">route_request</span>(query):
+    <span class="keyword">if</span> <span class="string">"billing"</span> <span class="keyword">in</span> query:
+        <span class="keyword">return</span> <span class="class">Handover</span>(
+            target_agent=billing_agent,
+            reason=<span class="string">"User needs billing help"</span>
+        )
+    <span class="keyword">return</span> root_agent
+
+<span class="comment"># Billing agent takes full control</span>
+billing_agent = <span class="class">Agent</span>(
+    name=<span class="string">"Billing"</span>,
+    instruction=<span class="string">"You are a billing expert."</span>
+)`,
+                links: [
+                    { label: "Routing & Handovers", url: "#" },
+                    { label: "Session Context Sharing", url: "#" }
+                ]
+            },
+            HITL: {
+                id: 'HITL', name: 'Human-in-the-Loop', color: '#F439A0',
+                description: 'Agent pauses execution to request confirmation from the User.',
+                nodes: ['USER', 'ROOT', 'SALES', 'API'],
+                steps: [
+                    { from: 'USER', to: 'ROOT', msg: "Buy 5 gallons." },
+                    { from: 'ROOT', to: 'SALES', msg: "Delegating: Sales Agent" },
+                    { from: 'SALES', to: 'USER', msg: "CONFIRM: Charge $225? (Yes/No)" },
+                    { from: 'USER', to: 'SALES', msg: "User Confirms: Yes" },
+                    { from: 'SALES', to: 'API', msg: "POST /charge {'amount': 225}" },
+                    { from: 'API', to: 'SALES', msg: "200 OK: Transaction ID" },
+                    { from: 'SALES', to: 'ROOT', msg: "Order Placed" },
+                    { from: 'ROOT', to: 'USER', msg: "Success! Order #9921 confirmed." }
+                ],
+                codeTitle: "Tool Confirmation",
+                code: `<span class="keyword">from</span> google.adk.tools <span class="keyword">import</span> FunctionTool
+
+<span class="comment"># Tool definition</span>
+<span class="keyword">def</span> <span class="function">charge_card</span>(amount: <span class="class">float</span>):
+    <span class="keyword">return</span> api.charge(amount)
+
+<span class="comment"># Confirmation logic</span>
+<span class="keyword">def</span> <span class="function">needs_approval</span>(amount, context):
+    <span class="keyword">return</span> amount > <span class="number">100</span>
+
+sales_agent = <span class="class">Agent</span>(
+    tools=[
+        <span class="class">FunctionTool</span>(
+            charge_card,
+            <span class="keyword">require_confirmation</span>=needs_approval
+        )
+    ]
+)`,
+                links: [
+                    { label: "Human-in-the-Loop Patterns", url: "#" },
+                    { label: "Tool Configuration", url: "#" }
+                ]
+            },
+            ENTERPRISE: {
+                id: 'ENTERPRISE', name: 'Enterprise Hybrid', color: '#3F51B5', // Indigo
+                description: 'Gemini (Router) orchestrates High-Code and Low-Code agents together.',
+                nodes: ['USER', 'GEMINI', 'ROOT', 'LOWCODE', 'VERTEX', 'STATE'],
+                steps: [
+                    { from: 'USER', to: 'GEMINI', msg: "Check policy & update my profile." },
+                    // Route 1: Low-Code Agent (Policy)
+                    { from: 'GEMINI', to: 'LOWCODE', msg: "Delegate: 'Check Policy'" },
+                    { from: 'LOWCODE', to: 'VERTEX', msg: "RAG: Retrieve Policy" },
+                    { from: 'VERTEX', to: 'LOWCODE', msg: "Policy Data found" },
+                    { from: 'LOWCODE', to: 'GEMINI', msg: "Policy checked." },
+                    
+                    // Route 2: High-Code Agent (ADK Logic)
+                    { from: 'GEMINI', to: 'ROOT', msg: "Delegate: 'Update Profile'" },
+                    { from: 'ROOT', to: 'STATE', msg: "Writing: {'policy_checked': true}" },
+                    { from: 'STATE', to: 'ROOT', msg: "Saved" },
+                    { from: 'ROOT', to: 'GEMINI', msg: "Profile Updated" },
+                    
+                    { from: 'GEMINI', to: 'USER', msg: "All done. Policy checked & profile updated." }
+                ],
+                codeTitle: "Hub & Spoke Router",
+                code: `<span class="comment"># Gemini Router Configuration</span>
+<span class="keyword">def</span> <span class="function">create_router</span>():
+    <span class="comment"># Define Tools for the Router</span>
+    
+    <span class="comment"># 1. Low Code Agent (Vertex AI)</span>
+    vertex_agent_tool = <span class="class">FunctionTool</span>(
+        call_vertex_agent, 
+        description=<span class="string">"Handles HR & Policy queries"</span>
+    )
+
+    <span class="comment"># 2. High Code Agent (ADK)</span>
+    adk_agent_tool = <span class="class">AgentTool</span>(
+        profile_update_agent,
+        description=<span class="string">"Handles User Profile updates"</span>
+    )
+
+    <span class="keyword">return</span> <span class="class">Agent</span>(
+        name=<span class="string">"GeminiRouter"</span>,
+        model=<span class="string">"gemini-2.5-pro"</span>,
+        tools=[vertex_agent_tool, adk_agent_tool]
+    )
+`,
+                links: [
+                    { label: "Gemini Enterprise Architecture", url: "#" },
+                    { label: "Orchestration Patterns", url: "#" }
+                ]
+            },
+            COMPLEX: {
+                id: 'COMPLEX', name: 'Full Quote (Complex)', color: '#4285F4',
+                description: 'Multi-turn orchestration involving memory, search, and calculation.',
+                nodes: ['USER', 'ROOT', 'ROOM', 'SEARCH', 'STATE', 'VERTEX'],
+                steps: [
+                    { from: 'USER', to: 'ROOT', msg: "Hi, I'm Alice. Quote for 3x4m room, EcoGreens?" },
+                    
+                    // Step 0: Root saves Name directly
+                    { from: 'ROOT', to: 'STATE', msg: "Writing: {'user': 'Alice'}" },
+                    { from: 'STATE', to: 'ROOT', msg: "Saved" },
+                    
+                    // Step 1: Intermediate Reply (Streaming Response)
+                    { from: 'ROOT', to: 'USER', msg: "Hi Alice! Checking for you..." },
+
+                    // Step 2: Root delegates to Paint Search (Action after speaking)
+                    { from: 'ROOT', to: 'SEARCH', msg: "1. Get Price" },
+                    { from: 'SEARCH', to: 'VERTEX', msg: "Query: 'EcoGreens'" },
+                    { from: 'VERTEX', to: 'SEARCH', msg: "Found: $45/gal" },
+                    { from: 'SEARCH', to: 'ROOT', msg: "Price: $45" },
+
+                    // Step 3: Root delegates to Room Planner
+                    { from: 'ROOT', to: 'ROOM', msg: "2. Calc Total" },
+                    { from: 'ROOM', to: 'STATE', msg: "Writing: {'dims': '3x4'}" }, 
+                    { from: 'STATE', to: 'ROOM', msg: "Saved" },
+                    { from: 'ROOM', to: 'STATE', msg: "Reading: {'dims': '3x4'}" }, 
+                    { from: 'STATE', to: 'ROOM', msg: "12 sq meters" },
+                    { from: 'ROOM', to: 'ROOT', msg: "Total: $90 (2 gals)" },
+                    
+                    { from: 'ROOT', to: 'USER', msg: "Alice, for a 3x4m room using EcoGreens ($45/gal), estimate is $90." }
+                ]
+            }
+        };
+
+        // Static topology connection list for idle state
+        const STATIC_CONNECTIONS = [
+            ['USER', 'ROOT'],
+            ['USER', 'GEMINI'], // New: User to Gemini Ent
+            ['GEMINI', 'ROOT'], // New: Gemini Ent to ADK Root
+            ['GEMINI', 'LOWCODE'], // New: Gemini Ent to LowCode
+            ['LOWCODE', 'VERTEX'], // New: LowCode to Data
+            ['ROOT', 'ROOM'],
+            ['ROOT', 'SEARCH'],
+            ['ROOT', 'BILLING'],
+            ['ROOT', 'SALES'],
+            ['ROOT', 'STATE'], 
+            ['ROOM', 'STATE'],
+            ['BILLING', 'STATE'],
+            ['SEARCH', 'VERTEX'],
+            ['SALES', 'API'],
+            ['SALES', 'USER'],
+            ['BILLING', 'USER'], 
+        ];
+
+        const App = () => {
+            // NEW 5-COLUMN LAYOUT
+            const NODES = {
+                USER:   { id: 'USER',   xPct: 5,   yPct: 50, label: 'Client / User', icon: User, color: 'text-gray-600', bg: 'bg-white', border: 'border-gray-200' },
+                GEMINI: { id: 'GEMINI', xPct: 22,  yPct: 50, label: 'Gemini Enterprise', icon: Sparkles, color: 'text-indigo', bg: 'bg-white', border: 'border-indigo' },
+                
+                ROOT:   { id: 'ROOT',   xPct: 40,  yPct: 35, label: 'High-Code ADK',   icon: BrainCircuit, color: 'text-google-blue', bg: 'bg-white', border: 'border-google-blue' },
+                LOWCODE:{ id: 'LOWCODE',xPct: 40,  yPct: 65, label: 'Vertex AI Agent (Builder)', icon: Cloud, color: 'text-teal', bg: 'bg-white', border: 'border-teal' },
+
+                ROOM:   { id: 'ROOM',   xPct: 65,  yPct: 20, label: 'Room Planner', icon: Bot, color: 'text-google-green', bg: 'bg-white', border: 'border-google-green' },
+                SEARCH: { id: 'SEARCH', xPct: 65,  yPct: 50, label: 'Paint Search', icon: Search, color: 'text-google-red', bg: 'bg-white', border: 'border-google-red' },
+                BILLING:{ id: 'BILLING',xPct: 65,  yPct: 80, label: 'Billing Agent', icon: Briefcase, color: 'text-purple', bg: 'bg-white', border: 'border-purple' },
+                SALES:  { id: 'SALES',  xPct: 65,  yPct: 50, label: 'Sales Agent',   icon: Bot, color: 'text-pink', bg: 'bg-white', border: 'border-pink' }, 
+                
+                STATE:  { id: 'STATE',  xPct: 85,  yPct: 20, label: 'Session State',icon: ClipboardList, color: 'text-google-yellow', bg: 'bg-white', border: 'border-google-yellow' },
+                VERTEX: { id: 'VERTEX', xPct: 85,  yPct: 70, label: 'Vertex AI Data',icon: Database, color: 'text-gray-700', bg: 'bg-white', border: 'border-gray-300' },
+                API:    { id: 'API',    xPct: 85,  yPct: 80, label: 'Payment API',   icon: CreditCard, color: 'text-pink', bg: 'bg-white', border: 'border-pink' },
+            };
+            
+            const [selectedFlowKey, setSelectedFlowKey] = useState('PLANNING'); // Default selection
+            const [activeFlow, setActiveFlow] = useState(null);
+            const [logs, setLogs] = useState([]);
+            const [activeNodeId, setActiveNodeId] = useState(null);
+            const [activeSegment, setActiveSegment] = useState(null); 
+            const logsEndRef = useRef(null); 
+            const [packetPos, setPacketPos] = useState(null); 
+            const [isPausedForInput, setIsPausedForInput] = useState(false);
+            
+            const requestRef = useRef();
+            const startTimeRef = useRef();
+
+            useEffect(() => {
+                logsEndRef.current?.scrollIntoView({ behavior: "smooth" });
+            }, [logs]);
+
+            // Bezier Calculation - Updated for 5-column layout
+            const getBezierPoints = (from, to) => {
+                const start = { x: NODES[from].xPct, y: NODES[from].yPct };
+                const end = { x: NODES[to].xPct, y: NODES[to].yPct };
+                
+                // Special Routes
+                
+                // Root <-> State Highway (Around Sub-Agents)
+                if ((from === 'ROOT' && to === 'STATE') || (from === 'STATE' && to === 'ROOT')) {
+                    return { p0: start, p1: { x: 80, y: 35 }, p2: { x: 80, y: 20 }, p3: end };
+                }
+                
+                // Billing <-> State Highway
+                if ((from === 'BILLING' && to === 'STATE') || (from === 'STATE' && to === 'BILLING')) {
+                     return { p0: start, p1: { x: 80, y: 80 }, p2: { x: 80, y: 20 }, p3: end };
+                }
+
+                // Handover (Billing -> User, skipping Root/Gemini)
+                if ((from === 'BILLING' && to === 'USER') || (from === 'USER' && to === 'BILLING')) {
+                    return { p0: start, p1: { x: 35, y: 95 }, p2: { x: 35, y: 95 }, p3: end };
+                }
+
+                // HITL (Sales -> User, skipping Root/Gemini)
+                if ((from === 'SALES' && to === 'USER') || (from === 'USER' && to === 'SALES')) {
+                    return { p0: start, p1: { x: 35, y: 5 }, p2: { x: 35, y: 5 }, p3: end };
+                }
+                
+                // Enterprise routing (Gemini -> Low/High)
+                if ((from === 'GEMINI' && to === 'ROOT') || (from === 'ROOT' && to === 'GEMINI')) {
+                     return { p0: start, p1: { x: 30, y: 50 }, p2: { x: 35, y: 35 }, p3: end };
+                }
+                if ((from === 'GEMINI' && to === 'LOWCODE') || (from === 'LOWCODE' && to === 'GEMINI')) {
+                     return { p0: start, p1: { x: 30, y: 50 }, p2: { x: 35, y: 65 }, p3: end };
+                }
+
+                const midX = (start.x + end.x) / 2;
+                return {
+                    p0: { x: start.x, y: start.y },
+                    p1: { x: midX, y: start.y },
+                    p2: { x: midX, y: end.y },
+                    p3: { x: end.x, y: end.y }
+                };
+            };
+
+            const getPathString = (from, to) => {
+                const pts = getBezierPoints(from, to);
+                return `M ${pts.p0.x} ${pts.p0.y} C ${pts.p1.x} ${pts.p1.y}, ${pts.p2.x} ${pts.p2.y}, ${pts.p3.x} ${pts.p3.y}`;
+            };
+
+            const calculateBezierPoint = (t, p0, p1, p2, p3) => {
+                const cX = 3 * (p1.x - p0.x);
+                const bX = 3 * (p2.x - p1.x) - cX;
+                const aX = p3.x - p0.x - cX - bX;
+                const cY = 3 * (p1.y - p0.y);
+                const bY = 3 * (p2.y - p1.y) - cY;
+                const aY = p3.y - p0.y - cY - bY;
+                const x = (aX * Math.pow(t, 3)) + (bX * Math.pow(t, 2)) + (cX * t) + p0.x;
+                const y = (aY * Math.pow(t, 3)) + (bY * Math.pow(t, 2)) + (cY * t) + p0.y;
+                return { x, y };
+            };
+
+            const triggerFlow = (flowKey) => {
+                if (activeFlow) return;
+                setActiveFlow(FLOWS[flowKey]);
+                setSelectedFlowKey(flowKey);
+                setLogs([]); 
+                setActiveNodeId(null);
+                setPacketPos(null);
+                setActiveSegment(null);
+                setIsPausedForInput(false); 
+                processStep(0, FLOWS[flowKey]);
+            };
+            
+            const handleUserAction = (approved) => {
+                if (!isPausedForInput) return;
+                setIsPausedForInput(false);
+                if (approved) {
+                    processStep(3, activeFlow);
+                } else {
+                    addLog("User Rejected. Flow cancelled.", "alert");
+                    setTimeout(() => {
+                        setActiveFlow(null);
+                        setActiveNodeId(null);
+                        setPacketPos(null);
+                        setActiveSegment(null);
+                    }, 2000);
+                }
+            };
+
+            const processStep = (index, flow) => {
+                if (index >= flow.steps.length) {
+                    setTimeout(() => {
+                        setActiveFlow(null);
+                        setActiveNodeId(null);
+                        setPacketPos(null);
+                        setActiveSegment(null);
+                        addLog("Session Complete.", "system");
+                    }, 1000);
+                    return;
+                }
+
+                const step = flow.steps[index];
+                let type = 'system';
+                if (step.from === 'USER') type = 'chat-user';
+                else if (step.to === 'USER') {
+                    type = 'chat-agent';
+                    if (step.from === 'BILLING') type = 'chat-agent-billing';
+                    if (step.from === 'GEMINI') type = 'chat-agent-billing'; // Reuse purple for Gemini
+                }
+                else if (step.msg.startsWith("Writing:")) type = 'state-write';
+                else if (step.msg.startsWith("Reading:")) type = 'state-read';
+                else if (step.msg.startsWith("CONFIRM:")) type = 'alert';
+                
+                setActiveNodeId(step.from);
+                setActiveSegment({ from: step.from, to: step.to, color: flow.color });
+                addLog(step.msg, type, step.from);
+
+                const duration = flow.id === 'COMPLEX' ? 1200 : 1500; 
+                const points = getBezierPoints(step.from, step.to);
+                
+                startTimeRef.current = performance.now();
+
+                const animate = (time) => {
+                    const elapsed = time - startTimeRef.current;
+                    const progress = Math.min(elapsed / duration, 1); 
+                    const pos = calculateBezierPoint(progress, points.p0, points.p1, points.p2, points.p3);
+                    setPacketPos({ x: pos.x, y: pos.y, color: flow.color });
+
+                    if (progress < 1) {
+                        requestRef.current = requestAnimationFrame(animate);
+                    } else {
+                        setActiveNodeId(step.to); 
+                        setPacketPos(null); 
+                        
+                        if (flow.id === 'HITL' && index === 2) {
+                             setIsPausedForInput(true);
+                        } else {
+                             setTimeout(() => { processStep(index + 1, flow); }, 500);
+                        }
+                    }
+                };
+                requestRef.current = requestAnimationFrame(animate);
+            };
+
+            const addLog = (text, type = 'system', source = null) => {
+                setLogs(prev => [...prev, { text, type, source, id: Date.now() }]);
+            };
+
+            useEffect(() => { return () => cancelAnimationFrame(requestRef.current); }, []);
+
+            const getVisibleNodes = () => {
+                const currentFlow = activeFlow || (selectedFlowKey ? FLOWS[selectedFlowKey] : null);
+                if (!currentFlow) return Object.keys(NODES); 
+                const visible = Object.keys(NODES).filter(key => currentFlow.nodes.includes(key));
+                // Context nodes
+                if (!visible.includes('USER')) visible.push('USER');
+                // In Enterprise flow, Gemini is root-like. In others, ROOT is root-like.
+                if (currentFlow.id === 'ENTERPRISE' && !visible.includes('GEMINI')) visible.push('GEMINI');
+                else if (currentFlow.id !== 'ENTERPRISE' && !visible.includes('ROOT')) visible.push('ROOT');
+                
+                return visible;
+            };
+
+            const visibleNodeKeys = useMemo(() => getVisibleNodes(), [activeFlow, selectedFlowKey]);
+            const currentScenarioData = FLOWS[selectedFlowKey];
+
+            return (
+                <div className="w-full h-screen google-bg text-gray-800 relative overflow-hidden flex font-sans">
+                    
+                    {/* LEFT SECTION: Canvas + Header + Logs */}
+                    <div className="flex-1 flex flex-col relative h-full transition-all duration-300 ease-in-out">
+                        {/* Header */}
+                        <header className="px-6 py-3 flex justify-between items-center z-10 bg-white border-b border-gray-200 shadow-sm h-16">
+                            <div className="flex items-center gap-3">
+                                <div className="p-2 rounded-full">
+                                    <Sparkles className="text-google-blue" size={24} />
+                                </div>
+                                <div>
+                                    <h1 className="text-lg font-medium text-gray-800 tracking-tight">ADK Architecture</h1>
+                                </div>
+                            </div>
+                            
+                            <div className="flex items-center gap-4">
+                                <div className="relative group">
+                                    <select 
+                                        className="appearance-none bg-gray-50 hover:bg-gray-100 border border-gray-300 text-gray-700 py-2 pl-4 pr-10 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 cursor-pointer text-sm font-medium transition-colors w-64"
+                                        onChange={(e) => {
+                                            setSelectedFlowKey(e.target.value);
+                                        }}
+                                        value={selectedFlowKey || ""}
+                                        disabled={!!activeFlow}
+                                    >
+                                        <option value="DIRECT">Save Name (Direct)</option>
+                                        <option value="PLANNING">Plan Room (Delegation)</option>
+                                        <option value="SEARCH">Search Paint (RAG)</option>
+                                        <option value="BILLING">Agent Handover</option>
+                                        <option value="HITL">Human-in-the-Loop</option>
+                                        <option value="ENTERPRISE">Enterprise Hybrid</option>
+                                        <option value="COMPLEX">Full Quote (Complex)</option>
+                                    </select>
+                                    <div className="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-gray-500">
+                                        <ChevronDown size={14} />
+                                    </div>
+                                </div>
+                                
+                                <button
+                                    onClick={() => triggerFlow(selectedFlowKey)}
+                                    disabled={!!activeFlow}
+                                    className={`px-4 py-2 rounded-md font-medium text-sm shadow-sm transition-all flex items-center gap-2 ${!!activeFlow ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-google-blue text-white hover:bg-blue-600'}`}
+                                >
+                                    {activeFlow ? 'Running...' : 'Run Simulation'}
+                                </button>
+                            </div>
+                        </header>
+
+                        {/* Canvas Area */}
+                        <div className="flex-1 relative">
+                            {/* Status Chip */}
+                            {selectedFlowKey && !activeFlow && (
+                                <div className="absolute top-6 left-1/2 transform -translate-x-1/2 z-30 bg-white/90 backdrop-blur px-6 py-2 rounded-full shadow-md border border-gray-100 text-sm font-medium text-gray-600 animate-fade-in flex items-center gap-2">
+                                    <div className="w-2 h-2 rounded-full" style={{backgroundColor: FLOWS[selectedFlowKey].color}}></div>
+                                    {FLOWS[selectedFlowKey].description}
+                                </div>
+                            )}
+                            
+                            {/* HITL ALERT OVERLAY */}
+                            {isPausedForInput && (
+                                 <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-50 animate-fade-in">
+                                    <div className="bg-white p-6 rounded-xl shadow-2xl border border-pink-200 flex flex-col items-center gap-4 w-80">
+                                        <div className="w-12 h-12 bg-pink-100 rounded-full flex items-center justify-center text-pink-600 mb-2 animate-bounce">
+                                            <AlertCircle size={32} />
+                                        </div>
+                                        <h3 className="text-lg font-bold text-gray-800">Action Required</h3>
+                                        <p className="text-center text-gray-600 text-sm">
+                                            The Sales Agent requests approval to charge <b>$225.00</b> to the card on file.
+                                        </p>
+                                        <div className="flex gap-3 w-full mt-2">
+                                            <button 
+                                                onClick={() => handleUserAction(false)}
+                                                className="flex-1 py-2 px-4 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-50 transition-colors"
+                                            >
+                                                Reject
+                                            </button>
+                                            <button 
+                                                onClick={() => handleUserAction(true)}
+                                                className="flex-1 py-2 px-4 rounded-lg bg-pink-600 text-white font-medium hover:bg-pink-700 transition-colors shadow-sm"
+                                            >
+                                                Approve
+                                            </button>
+                                        </div>
+                                    </div>
+                                 </div>
+                            )}
+
+                            <svg className="absolute top-0 left-0 w-full h-full pointer-events-none" style={{zIndex: 0}} viewBox="0 0 100 100" preserveAspectRatio="none">
+                                <defs>
+                                    <filter id="glow">
+                                        <feGaussianBlur stdDeviation="0.2" result="coloredBlur"/>
+                                        <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                                    </filter>
+                                </defs>
+                                
+                                {/* Static Lines */}
+                                {STATIC_CONNECTIONS.map(([from, to], i) => {
+                                    if (visibleNodeKeys.includes(from) && visibleNodeKeys.includes(to)) {
+                                        const d = getPathString(from, to);
+                                        return <path key={`static-${i}`} d={d} fill="none" stroke="#e0e0e0" strokeWidth="0.2" strokeDasharray="1,1" />;
+                                    }
+                                    return null;
+                                })}
+                                
+                                {activeSegment && (
+                                    <path 
+                                        d={getPathString(activeSegment.from, activeSegment.to)} 
+                                        fill="none" 
+                                        stroke={activeSegment.color} 
+                                        strokeWidth="0.4" 
+                                        strokeLinecap="round"
+                                        className="opacity-100 transition-opacity duration-300"
+                                    />
+                                )}
+                            </svg>
+
+                            {packetPos && (
+                                <div className="packet-glow"
+                                    style={{
+                                        position: 'absolute', left: `${packetPos.x}%`, top: `${packetPos.y}%`,
+                                        width: '10px', height: '10px', borderRadius: '50%',
+                                        backgroundColor: packetPos.color, color: packetPos.color,
+                                        transform: 'translate(-50%, -50%)', zIndex: 50, pointerEvents: 'none'
+                                    }}
+                                />
+                            )}
+
+                            {/* Nodes */}
+                            {Object.keys(NODES).map(key => {
+                                const node = NODES[key];
+                                const isActive = activeNodeId === key;
+                                const isVisible = visibleNodeKeys.includes(key);
+                                const NodeIcon = node.icon; 
+                                
+                                if (!isVisible) return null;
+
+                                return (
+                                    <div 
+                                        key={key}
+                                        className={`absolute transform -translate-x-1/2 -translate-y-1/2 node-card flex flex-col items-center justify-center p-3 rounded-3xl border-2 ${isActive ? 'active ' + node.border : 'border-transparent'} ${isVisible ? 'opacity-100' : 'inactive'}`}
+                                        style={{ left: `${node.xPct}%`, top: `${node.yPct}%`, width: '100px', height: '100px' }}
+                                    >
+                                        <div className={`p-2.5 rounded-full mb-2 ${node.bg}`}>
+                                            <NodeIcon size={24} className={node.color} />
+                                        </div>
+                                        <div className="text-center leading-tight">
+                                            <div className={`font-medium text-[11px] ${isActive ? 'text-gray-900' : 'text-gray-500'}`}>{node.label}</div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        {/* Logs Panel */}
+                        <footer className="h-64 bg-white border-t border-gray-200 flex flex-col relative z-20 shadow-[0_-4px_20px_rgba(0,0,0,0.03)]">
+                            <div className="bg-gray-50 px-6 py-2 border-b border-gray-200 flex items-center justify-between h-10">
+                                <div className="flex items-center gap-2 text-gray-500 font-bold uppercase tracking-wider text-[10px]">
+                                    <TerminalIcon size={12} /> Live Trace
+                                </div>
+                                {activeFlow && (
+                                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-white border border-gray-200 text-gray-600 font-medium flex items-center gap-1.5 shadow-sm">
+                                        <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{backgroundColor: activeFlow.color}}></span>
+                                        {activeFlow.name}
+                                    </span>
+                                )}
+                            </div>
+                            
+                            <div className="flex-1 overflow-y-auto p-6 space-y-4 logs-scroll bg-white">
+                                {logs.length === 0 && <div className="text-gray-300 text-sm text-center mt-8">System ready. Press Run to start.</div>}
+                                
+                                {logs.map((log) => {
+                                    if (log.type === 'chat-user') {
+                                        return (
+                                            <div key={log.id} className="flex justify-end pop-in">
+                                                <div className="bg-google-blue text-white px-4 py-2 rounded-2xl rounded-tr-sm max-w-md shadow-sm chat-bubble">
+                                                    <div className="text-[10px] opacity-90 mb-0.5 font-medium uppercase tracking-wide">User</div>
+                                                    <div className="text-sm">{log.text}</div>
+                                                </div>
+                                            </div>
+                                        );
+                                    }
+                                    else if (log.type === 'chat-agent' || log.type === 'chat-agent-billing') {
+                                        const isBilling = log.type === 'chat-agent-billing';
+                                        const bgClass = isBilling ? 'bg-purple-50 border-purple-200' : 'bg-gray-100 border-gray-200';
+                                        const textClass = isBilling ? 'text-purple-800' : 'text-gray-800';
+                                        const label = isBilling ? 'Billing Agent' : 'Root Agent';
+                                        return (
+                                            <div key={log.id} className="flex justify-start pop-in">
+                                                <div className={`${bgClass} ${textClass} px-4 py-2 rounded-2xl rounded-tl-sm max-w-md shadow-sm border chat-bubble`}>
+                                                    <div className="text-[10px] opacity-70 mb-0.5 font-bold uppercase tracking-wide flex items-center gap-1">
+                                                        <Sparkles size={10}/> {label}
+                                                    </div>
+                                                    <div className="text-sm">{log.text}</div>
+                                                </div>
+                                            </div>
+                                        );
+                                    }
+                                    else if (log.type === 'state-write') {
+                                        return (
+                                            <div key={log.id} className="flex justify-center pop-in my-2">
+                                                <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 px-3 py-1.5 rounded-md shadow-sm flex items-center gap-2 max-w-xl">
+                                                    <Save size={12} />
+                                                    <span className="font-mono text-xs font-medium">{log.text}</span>
+                                                </div>
+                                            </div>
+                                        );
+                                    }
+                                    else if (log.type === 'state-read') {
+                                        return (
+                                            <div key={log.id} className="flex justify-center pop-in my-2">
+                                                <div className="bg-blue-50 border border-blue-200 text-blue-800 px-3 py-1.5 rounded-md shadow-sm flex items-center gap-2 max-w-xl">
+                                                    <Eye size={12} />
+                                                    <span className="font-mono text-xs font-medium">{log.text}</span>
+                                                </div>
+                                            </div>
+                                        );
+                                    }
+                                    else if (log.type === 'alert') {
+                                        return (
+                                            <div key={log.id} className="flex justify-center pop-in my-2">
+                                                <div className="bg-pink-50 border border-pink-200 text-pink-800 px-4 py-2 rounded-lg shadow-sm flex items-center gap-2">
+                                                    <AlertCircle size={14} />
+                                                    <span className="font-bold text-xs">{log.text}</span>
+                                                </div>
+                                            </div>
+                                        );
+                                    }
+                                    const sourceNode = NODES[log.source];
+                                    return (
+                                        <div key={log.id} className="flex items-center gap-3 animate-fade-in pl-4 border-l-2 border-gray-100 hover:border-gray-300 transition-colors py-0.5">
+                                            <span className="text-gray-300 text-[10px] font-mono w-14">{new Date(log.id).toLocaleTimeString([], {hour12: false, hour: "2-digit", minute:"2-digit", second:"2-digit"})}</span>
+                                            <div className={`p-1 rounded ${log.source && sourceNode ? sourceNode.bg : 'bg-gray-100'}`}>
+                                                <Activity size={10} className={log.source && sourceNode ? sourceNode.color : 'text-gray-400'} />
+                                            </div>
+                                            <span className="text-gray-500 text-xs font-medium">
+                                                <span className="font-bold mr-2 text-gray-700 text-[10px] uppercase tracking-wide">
+                                                    {log.source ? sourceNode.label : 'SYSTEM'}:
+                                                </span>
+                                                {log.text}
+                                            </span>
+                                        </div>
+                                    )
+                                })}
+                                <div ref={logsEndRef} />
+                            </div>
+                        </footer>
+                    </div>
+
+                    {/* RIGHT SECTION: Info Panel */}
+                    <div className="w-80 bg-white border-l border-gray-200 h-full shadow-lg z-40 flex flex-col">
+                        {currentScenarioData ? (
+                            <>
+                                <div className="p-6 border-b border-gray-100 bg-gray-50">
+                                    <div className="flex items-center gap-2 mb-2">
+                                        <div className="w-3 h-3 rounded-full" style={{backgroundColor: currentScenarioData.color}}></div>
+                                        <h2 className="font-bold text-gray-800 text-sm uppercase tracking-wide">Pattern Details</h2>
+                                    </div>
+                                    <h3 className="text-xl font-bold text-gray-900 mb-2">{currentScenarioData.codeTitle || currentScenarioData.name}</h3>
+                                    <p className="text-sm text-gray-600 leading-relaxed">{currentScenarioData.description}</p>
+                                </div>
+                                
+                                <div className="flex-1 overflow-y-auto p-6 logs-scroll">
+                                    <div className="mb-6">
+                                        <div className="flex items-center gap-2 mb-3 text-gray-500">
+                                            <CodeIcon size={14} />
+                                            <span className="text-xs font-bold uppercase tracking-wider">Code Implementation</span>
+                                        </div>
+                                        {/* Code Block with Syntax Highlighting */}
+                                        <div className="code-block shadow-inner border border-gray-700" dangerouslySetInnerHTML={{__html: currentScenarioData.code}}></div>
+                                    </div>
+                                    
+                                    <div>
+                                        <div className="flex items-center gap-2 mb-3 text-gray-500">
+                                            <Info size={14} />
+                                            <span className="text-xs font-bold uppercase tracking-wider">Resources</span>
+                                        </div>
+                                        <div className="space-y-2">
+                                            {currentScenarioData.links.map((link, idx) => (
+                                                <a key={idx} href={link.url} target="_blank" rel="noopener noreferrer" className="block p-3 rounded-lg border border-gray-200 hover:border-blue-300 hover:bg-blue-50 transition-colors group">
+                                                    <div className="flex items-center justify-between">
+                                                        <span className="text-sm font-medium text-gray-700 group-hover:text-blue-700">{link.label}</span>
+                                                        <ExternalLink size={12} className="text-gray-400 group-hover:text-blue-500" />
+                                                    </div>
+                                                </a>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            </>
+                        ) : (
+                            <div className="h-full flex flex-col items-center justify-center text-gray-400 p-8 text-center">
+                                <Sparkles size={48} className="mb-4 text-gray-200" />
+                                <p>Select a scenario to view code patterns.</p>
+                            </div>
+                        )}
+                    </div>
+
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
