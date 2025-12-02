@@ -70,11 +70,11 @@
             overflow-x: auto;
         }
         
-        .keyword { color: #c678dd; } 
-        .function { color: #61afef; } 
-        .string { color: #98c379; } 
-        .comment { color: #5c6370; font-style: italic; } 
-        .class { color: #e5c07b; } 
+        .keyword { color: #c678dd; } /* Purple */
+        .function { color: #61afef; } /* Blue */
+        .string { color: #98c379; } /* Green */
+        .comment { color: #5c6370; font-style: italic; } /* Grey */
+        .class { color: #e5c07b; } /* Yellow */
 
         .logs-scroll::-webkit-scrollbar { width: 6px; }
         .logs-scroll::-webkit-scrollbar-track { background: transparent; }
@@ -250,20 +250,20 @@ search_agent = <span class="class">Agent</span>(
                     { from: 'USER', to: 'BILLING', msg: "Is my last payment cleared?" }, 
                     { from: 'BILLING', to: 'USER', msg: "Yes, it cleared yesterday." }
                 ],
-                codeTitle: "Session Handover",
-                code: `<span class="comment"># Handover is a special routing response</span>
-<span class="keyword">def</span> <span class="function">route_request</span>(query):
-    <span class="keyword">if</span> <span class="string">"billing"</span> <span class="keyword">in</span> query:
-        <span class="keyword">return</span> <span class="class">Handover</span>(
-            target_agent=billing_agent,
-            reason=<span class="string">"User needs billing help"</span>
-        )
-    <span class="keyword">return</span> root_agent
+                codeTitle: "Agent-as-a-Tool Pattern",
+                code: `<span class="keyword">from</span> google.adk.tools <span class="keyword">import</span> AgentTool
 
-<span class="comment"># Billing agent takes full control</span>
+<span class="comment"># 1. Define the Billing Agent</span>
 billing_agent = <span class="class">Agent</span>(
     name=<span class="string">"Billing"</span>,
     instruction=<span class="string">"You are a billing expert."</span>
+)
+
+<span class="comment"># 2. Register it as a tool for Root</span>
+<span class="comment"># This allows semantic routing by LLM</span>
+root_agent = <span class="class">Agent</span>(
+    name=<span class="string">"Root"</span>,
+    tools=[<span class="class">AgentTool</span>(billing_agent)] 
 )`,
                 links: [
                     { label: "Routing & Handovers", url: "#" },
@@ -308,52 +308,85 @@ sales_agent = <span class="class">Agent</span>(
                     { label: "Tool Configuration", url: "#" }
                 ]
             },
-            ENTERPRISE: {
-                id: 'ENTERPRISE', name: 'Enterprise Hybrid', color: '#3F51B5', // Indigo
-                description: 'Gemini (Router) orchestrates High-Code and Low-Code agents together.',
-                nodes: ['USER', 'GEMINI', 'ROOT', 'LOWCODE', 'VERTEX', 'STATE'],
+            HYBRID: {
+                id: 'HYBRID', name: 'Hybrid (High + Low Code)', color: '#009688',
+                description: 'High-Code Root Agent delegates to a managed Low-Code Vertex AI Agent.',
+                nodes: ['USER', 'ROOT', 'LOWCODE', 'VERTEX'],
                 steps: [
-                    { from: 'USER', to: 'GEMINI', msg: "Check policy & update my profile." },
-                    // Route 1: Low-Code Agent (Policy)
-                    { from: 'GEMINI', to: 'LOWCODE', msg: "Delegate: 'Check Policy'" },
-                    { from: 'LOWCODE', to: 'VERTEX', msg: "RAG: Retrieve Policy" },
+                    { from: 'USER', to: 'ROOT', msg: "What is the return policy?" },
+                    { from: 'ROOT', to: 'LOWCODE', msg: "Delegating: Agent Builder App" },
+                    { from: 'LOWCODE', to: 'VERTEX', msg: "Managed Retrieval" },
                     { from: 'VERTEX', to: 'LOWCODE', msg: "Policy Data found" },
-                    { from: 'LOWCODE', to: 'GEMINI', msg: "Policy checked." },
+                    { from: 'LOWCODE', to: 'ROOT', msg: "Returns valid for 30 days" },
+                    { from: 'ROOT', to: 'USER', msg: "You have 30 days to return items." }
+                ],
+                codeTitle: "Calling Agent Builder",
+                code: `<span class="comment"># --- INTEGRATION POINT: ADK calls Vertex AI Agent Builder ---</span>
+<span class="keyword">from</span> google.cloud <span class="keyword">import</span> dialogflowcx_v3
+<span class="keyword">from</span> google.adk.tools <span class="keyword">import</span> FunctionTool
+
+<span class="keyword">def</span> <span class="function">ask_hr_policy</span>(query: <span class="class">str</span>):
+    <span class="comment"># Client for Agent Builder (Dialogflow CX API)</span>
+    client = dialogflowcx_v3.SessionsClient()
+    
+    <span class="comment"># Call the managed Low-Code Agent session</span>
+    request = dialogflowcx_v3.DetectIntentRequest(
+        session=<span class="string">"projects/.../sessions/user-1"</span>,
+        query_input={<span class="string">"text"</span>: {<span class="string">"text"</span>: query}}
+    )
+    
+    response = client.detect_intent(request=request)
+    <span class="keyword">return</span> response.query_result.response_messages[0].text.text
+
+root_agent = <span class="class">Agent</span>(
+    name=<span class="string">"PythonOrchestrator"</span>,
+    tools=[<span class="class">FunctionTool</span>(ask_hr_policy)]
+)`,
+                links: [
+                    { label: "Vertex AI Agent Builder", url: "#" },
+                    { label: "Dialogflow CX Client Library", url: "#" }
+                ]
+            },
+            MASTER_HUB: {
+                id: 'MASTER_HUB', name: 'Gemini Master Router', color: '#3F51B5',
+                description: 'Single Gemini Enterprise Hub delegating to both Low-Code (RAG) and High-Code (ADK) Agents.',
+                nodes: ['USER', 'GEMINI', 'ROOT', 'LOWCODE', 'STATE', 'VERTEX'],
+                steps: [
+                    { from: 'USER', to: 'GEMINI', msg: "Check vacation policy & update my address." },
                     
-                    // Route 2: High-Code Agent (ADK Logic)
+                    // Route 1: Knowledge (Policy) -> Low-Code Agent
+                    { from: 'GEMINI', to: 'LOWCODE', msg: "Delegate: 'Check Vacation Policy'" },
+                    { from: 'LOWCODE', to: 'VERTEX', msg: "Managed Retrieval" },
+                    { from: 'VERTEX', to: 'LOWCODE', msg: "Policy Data found" },
+                    { from: 'LOWCODE', to: 'GEMINI', msg: "Policy checked (4 weeks vacation)." },
+                    
+                    // Route 2: Transaction (Update) -> High-Code ADK Agent
                     { from: 'GEMINI', to: 'ROOT', msg: "Delegate: 'Update Profile'" },
-                    { from: 'ROOT', to: 'STATE', msg: "Writing: {'policy_checked': true}" },
+                    { from: 'ROOT', to: 'STATE', msg: "Writing: {'address_new': true}" },
                     { from: 'STATE', to: 'ROOT', msg: "Saved" },
                     { from: 'ROOT', to: 'GEMINI', msg: "Profile Updated" },
                     
-                    { from: 'GEMINI', to: 'USER', msg: "All done. Policy checked & profile updated." }
+                    { from: 'GEMINI', to: 'USER', msg: "Alice, you have 4 weeks vacation, and your address is updated." }
                 ],
-                codeTitle: "Hub & Spoke Router",
-                code: `<span class="comment"># Gemini Router Configuration</span>
-<span class="keyword">def</span> <span class="function">create_router</span>():
-    <span class="comment"># Define Tools for the Router</span>
-    
-    <span class="comment"># 1. Low Code Agent (Vertex AI)</span>
-    vertex_agent_tool = <span class="class">FunctionTool</span>(
-        call_vertex_agent, 
-        description=<span class="string">"Handles HR & Policy queries"</span>
-    )
+                codeTitle: "Master Hub Routing",
+                code: `<span class="comment"># ADK High-Code Agent Definition</span>
+profile_agent = <span class="class">Agent</span>(
+    name=<span class="string">"ProfileUpdater"</span>,
+    tools=[save_state_tool]
+)
 
-    <span class="comment"># 2. High Code Agent (ADK)</span>
-    adk_agent_tool = <span class="class">AgentTool</span>(
-        profile_update_agent,
-        description=<span class="string">"Handles User Profile updates"</span>
-    )
-
-    <span class="keyword">return</span> <span class="class">Agent</span>(
-        name=<span class="string">"GeminiRouter"</span>,
-        model=<span class="string">"gemini-2.5-pro"</span>,
-        tools=[vertex_agent_tool, adk_agent_tool]
-    )
-`,
+<span class="comment"># Gemini Router Setup (Conceptual - uses ADK AgentTool)</span>
+master_router = <span class="class">Agent</span>(
+    name=<span class="string">"GeminiRouter"</span>,
+    model=<span class="string">"gemini-2.5-pro"</span>,
+    tools=[
+        <span class="class">FunctionTool</span>(call_vertex_agent), <span class="comment"># Low Code Spoke</span>
+        <span class="class">AgentTool</span>(profile_agent)          <span class="comment"># High Code Spoke</span>
+    ]
+)`,
                 links: [
-                    { label: "Gemini Enterprise Architecture", url: "#" },
-                    { label: "Orchestration Patterns", url: "#" }
+                    { label: "Gemini Enterprise Orchestration", url: "#" },
+                    { label: "Hub and Spoke Architecture", url: "#" }
                 ]
             },
             COMPLEX: {
@@ -363,20 +396,16 @@ sales_agent = <span class="class">Agent</span>(
                 steps: [
                     { from: 'USER', to: 'ROOT', msg: "Hi, I'm Alice. Quote for 3x4m room, EcoGreens?" },
                     
-                    // Step 0: Root saves Name directly
                     { from: 'ROOT', to: 'STATE', msg: "Writing: {'user': 'Alice'}" },
                     { from: 'STATE', to: 'ROOT', msg: "Saved" },
                     
-                    // Step 1: Intermediate Reply (Streaming Response)
                     { from: 'ROOT', to: 'USER', msg: "Hi Alice! Checking for you..." },
 
-                    // Step 2: Root delegates to Paint Search (Action after speaking)
                     { from: 'ROOT', to: 'SEARCH', msg: "1. Get Price" },
                     { from: 'SEARCH', to: 'VERTEX', msg: "Query: 'EcoGreens'" },
                     { from: 'VERTEX', to: 'SEARCH', msg: "Found: $45/gal" },
                     { from: 'SEARCH', to: 'ROOT', msg: "Price: $45" },
 
-                    // Step 3: Root delegates to Room Planner
                     { from: 'ROOT', to: 'ROOM', msg: "2. Calc Total" },
                     { from: 'ROOM', to: 'STATE', msg: "Writing: {'dims': '3x4'}" }, 
                     { from: 'STATE', to: 'ROOM', msg: "Saved" },
@@ -385,6 +414,27 @@ sales_agent = <span class="class">Agent</span>(
                     { from: 'ROOM', to: 'ROOT', msg: "Total: $90 (2 gals)" },
                     
                     { from: 'ROOT', to: 'USER', msg: "Alice, for a 3x4m room using EcoGreens ($45/gal), estimate is $90." }
+                ],
+                codeTitle: "Complex Orchestration",
+                code: `<span class="comment"># Root Agent with multiple tools</span>
+root_agent = <span class="class">Agent</span>(
+    name=<span class="string">"Orchestrator"</span>,
+    model=<span class="string">"gemini-2.5-flash"</span>,
+    tools=[
+        <span class="class">AgentTool</span>(room_planner),
+        <span class="class">AgentTool</span>(search_agent),
+        save_state_tool
+    ],
+    instruction=<span class="string">"""
+    You are a helpful assistant.
+    1. Save user details first.
+    2. Use tools to gather data.
+    3. Synthesize final answer.
+    """</span>
+)`,
+                links: [
+                    { label: "Orchestration Best Practices", url: "#" },
+                    { label: "ADK Full Sample App", url: "#" }
                 ]
             }
         };
@@ -392,10 +442,6 @@ sales_agent = <span class="class">Agent</span>(
         // Static topology connection list for idle state
         const STATIC_CONNECTIONS = [
             ['USER', 'ROOT'],
-            ['USER', 'GEMINI'], // New: User to Gemini Ent
-            ['GEMINI', 'ROOT'], // New: Gemini Ent to ADK Root
-            ['GEMINI', 'LOWCODE'], // New: Gemini Ent to LowCode
-            ['LOWCODE', 'VERTEX'], // New: LowCode to Data
             ['ROOT', 'ROOM'],
             ['ROOT', 'SEARCH'],
             ['ROOT', 'BILLING'],
@@ -407,25 +453,30 @@ sales_agent = <span class="class">Agent</span>(
             ['SALES', 'API'],
             ['SALES', 'USER'],
             ['BILLING', 'USER'], 
+            // Hybrid Connections
+            ['USER', 'GEMINI'], 
+            ['GEMINI', 'ROOT'], 
+            ['GEMINI', 'LOWCODE'], 
+            ['LOWCODE', 'VERTEX'] 
         ];
 
         const App = () => {
-            // NEW 5-COLUMN LAYOUT
+            // Node Config - NEW 5-COLUMN LAYOUT
             const NODES = {
-                USER:   { id: 'USER',   xPct: 5,   yPct: 50, label: 'Client / User', icon: User, color: 'text-gray-600', bg: 'bg-white', border: 'border-gray-200' },
-                GEMINI: { id: 'GEMINI', xPct: 22,  yPct: 50, label: 'Gemini Enterprise', icon: Sparkles, color: 'text-indigo', bg: 'bg-white', border: 'border-indigo' },
+                USER:   { id: 'USER',   xPct: 5,  yPct: 50, label: 'Client / User', icon: User, color: 'text-gray-600', bg: 'bg-white', border: 'border-gray-200' },
+                GEMINI: { id: 'GEMINI', xPct: 22, yPct: 50, label: 'Gemini Router (Hub)', icon: BrainCircuit, color: 'text-indigo', bg: 'bg-white', border: 'border-indigo' },
                 
-                ROOT:   { id: 'ROOT',   xPct: 40,  yPct: 35, label: 'High-Code ADK',   icon: BrainCircuit, color: 'text-google-blue', bg: 'bg-white', border: 'border-google-blue' },
-                LOWCODE:{ id: 'LOWCODE',xPct: 40,  yPct: 65, label: 'Vertex AI Agent (Builder)', icon: Cloud, color: 'text-teal', bg: 'bg-white', border: 'border-teal' },
+                ROOT:   { id: 'ROOT',   xPct: 40, yPct: 35, label: 'High-Code ADK',   icon: Bot, color: 'text-google-blue', bg: 'bg-white', border: 'border-google-blue' },
+                LOWCODE:{ id: 'LOWCODE',xPct: 40, yPct: 65, label: 'Vertex AI Agent (Builder)', icon: Cloud, color: 'text-teal', bg: 'bg-white', border: 'border-teal' },
 
-                ROOM:   { id: 'ROOM',   xPct: 65,  yPct: 20, label: 'Room Planner', icon: Bot, color: 'text-google-green', bg: 'bg-white', border: 'border-google-green' },
-                SEARCH: { id: 'SEARCH', xPct: 65,  yPct: 50, label: 'Paint Search', icon: Search, color: 'text-google-red', bg: 'bg-white', border: 'border-google-red' },
-                BILLING:{ id: 'BILLING',xPct: 65,  yPct: 80, label: 'Billing Agent', icon: Briefcase, color: 'text-purple', bg: 'bg-white', border: 'border-purple' },
-                SALES:  { id: 'SALES',  xPct: 65,  yPct: 50, label: 'Sales Agent',   icon: Bot, color: 'text-pink', bg: 'bg-white', border: 'border-pink' }, 
+                ROOM:   { id: 'ROOM',   xPct: 65, yPct: 20, label: 'Room Planner', icon: Bot, color: 'text-google-green', bg: 'bg-white', border: 'border-google-green' },
+                SEARCH: { id: 'SEARCH', xPct: 65, yPct: 50, label: 'Paint Search', icon: Search, color: 'text-google-red', bg: 'bg-white', border: 'border-google-red' },
+                BILLING:{ id: 'BILLING',xPct: 65, yPct: 80, label: 'Billing Agent', icon: Briefcase, color: 'text-purple', bg: 'bg-white', border: 'border-purple' },
+                SALES:  { id: 'SALES',  xPct: 65, yPct: 50, label: 'Sales Agent',   icon: Bot, color: 'text-pink', bg: 'bg-white', border: 'border-pink' }, 
                 
-                STATE:  { id: 'STATE',  xPct: 85,  yPct: 20, label: 'Session State',icon: ClipboardList, color: 'text-google-yellow', bg: 'bg-white', border: 'border-google-yellow' },
-                VERTEX: { id: 'VERTEX', xPct: 85,  yPct: 70, label: 'Vertex AI Data',icon: Database, color: 'text-gray-700', bg: 'bg-white', border: 'border-gray-300' },
-                API:    { id: 'API',    xPct: 85,  yPct: 80, label: 'Payment API',   icon: CreditCard, color: 'text-pink', bg: 'bg-white', border: 'border-pink' },
+                STATE:  { id: 'STATE',  xPct: 85, yPct: 20, label: 'Session State',icon: ClipboardList, color: 'text-google-yellow', bg: 'bg-white', border: 'border-google-yellow' },
+                VERTEX: { id: 'VERTEX', xPct: 85, yPct: 50, label: 'Vertex AI Data',icon: Database, color: 'text-gray-700', bg: 'bg-white', border: 'border-gray-300' },
+                API:    { id: 'API',    xPct: 85, yPct: 80, label: 'Payment API',   icon: CreditCard, color: 'text-pink', bg: 'bg-white', border: 'border-pink' },
             };
             
             const [selectedFlowKey, setSelectedFlowKey] = useState('PLANNING'); // Default selection
@@ -449,35 +500,41 @@ sales_agent = <span class="class">Agent</span>(
                 const start = { x: NODES[from].xPct, y: NODES[from].yPct };
                 const end = { x: NODES[to].xPct, y: NODES[to].yPct };
                 
-                // Special Routes
+                // --- SPECIAL ROUTES (Adjusted for new grid) ---
                 
-                // Root <-> State Highway (Around Sub-Agents)
+                // ROOT <-> STATE Highway (Around Sub-Agents)
                 if ((from === 'ROOT' && to === 'STATE') || (from === 'STATE' && to === 'ROOT')) {
-                    return { p0: start, p1: { x: 80, y: 35 }, p2: { x: 80, y: 20 }, p3: end };
+                    return { p0: start, p1: { x: 75, y: 35 }, p2: { x: 75, y: 20 }, p3: end };
                 }
                 
                 // Billing <-> State Highway
                 if ((from === 'BILLING' && to === 'STATE') || (from === 'STATE' && to === 'BILLING')) {
-                     return { p0: start, p1: { x: 80, y: 80 }, p2: { x: 80, y: 20 }, p3: end };
+                     return { p0: start, p1: { x: 75, y: 80 }, p2: { x: 75, y: 20 }, p3: end };
                 }
 
+                // LowCode <-> Vertex Data
+                 if ((from === 'LOWCODE' && to === 'VERTEX') || (from === 'VERTEX' && to === 'LOWCODE')) {
+                    return { p0: start, p1: { x: 65, y: 65 }, p2: { x: 65, y: 50 }, p3: end };
+                }
+                
                 // Handover (Billing -> User, skipping Root/Gemini)
                 if ((from === 'BILLING' && to === 'USER') || (from === 'USER' && to === 'BILLING')) {
-                    return { p0: start, p1: { x: 35, y: 95 }, p2: { x: 35, y: 95 }, p3: end };
+                    return { p0: start, p1: { x: 30, y: 95 }, p2: { x: 30, y: 95 }, p3: end };
                 }
 
                 // HITL (Sales -> User, skipping Root/Gemini)
                 if ((from === 'SALES' && to === 'USER') || (from === 'USER' && to === 'SALES')) {
-                    return { p0: start, p1: { x: 35, y: 5 }, p2: { x: 35, y: 5 }, p3: end };
+                    return { p0: start, p1: { x: 30, y: 5 }, p2: { x: 30, y: 5 }, p3: end };
                 }
                 
-                // Enterprise routing (Gemini -> Low/High)
+                // Enterprise routing (GEMINI -> LOWCODE/ROOT)
                 if ((from === 'GEMINI' && to === 'ROOT') || (from === 'ROOT' && to === 'GEMINI')) {
                      return { p0: start, p1: { x: 30, y: 50 }, p2: { x: 35, y: 35 }, p3: end };
                 }
                 if ((from === 'GEMINI' && to === 'LOWCODE') || (from === 'LOWCODE' && to === 'GEMINI')) {
                      return { p0: start, p1: { x: 30, y: 50 }, p2: { x: 35, y: 65 }, p3: end };
                 }
+
 
                 const midX = (start.x + end.x) / 2;
                 return {
@@ -552,8 +609,7 @@ sales_agent = <span class="class">Agent</span>(
                     type = 'chat-agent';
                     if (step.from === 'BILLING') type = 'chat-agent-billing';
                     if (step.from === 'GEMINI') type = 'chat-agent-billing'; // Reuse purple for Gemini
-                }
-                else if (step.msg.startsWith("Writing:")) type = 'state-write';
+                } else if (step.msg.startsWith("Writing:")) type = 'state-write';
                 else if (step.msg.startsWith("Reading:")) type = 'state-read';
                 else if (step.msg.startsWith("CONFIRM:")) type = 'alert';
                 
@@ -641,7 +697,7 @@ sales_agent = <span class="class">Agent</span>(
                                         <option value="SEARCH">Search Paint (RAG)</option>
                                         <option value="BILLING">Agent Handover</option>
                                         <option value="HITL">Human-in-the-Loop</option>
-                                        <option value="ENTERPRISE">Enterprise Hybrid</option>
+                                        <option value="HYBRID">Hybrid (High + Low Code)</option>
                                         <option value="COMPLEX">Full Quote (Complex)</option>
                                     </select>
                                     <div className="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-gray-500">
